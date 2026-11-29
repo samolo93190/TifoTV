@@ -72,18 +72,16 @@ class FotMobMatchingTest {
     }
 
     private val listingsJson = """
-        {"5100001":[
-            {"startTime":"/Date(1792236600000)/","station":{"name":"Canal+","type":"TV"},
-             "program":{"teams":[{"name":"Everton","isHome":true},{"name":"Chelsea","isHome":false}]}},
-            {"startTime":"/Date(1792236600000)/","station":{"name":"myCANAL","type":"Stream"},
-             "program":{"teams":[{"name":"Everton","isHome":true},{"name":"Chelsea","isHome":false}]}},
-            {"startTime":"/Date(1792236600000)/","station":{"name":"Canal+ Foot","type":null},
-             "program":{"teams":[{"name":"Everton","isHome":true},{"name":"Chelsea","isHome":false}]}}],
-         "5100002":[
-            {"startTime":"/Date(1792332000000)/","station":{"name":"Ligue 1+","type":"Stream"},
-             "program":{"teams":[{"name":"Lille","isHome":true},{"name":"Brest","isHome":false}]}},
-            {"startTime":"/Date(1792332000000)/","station":{"name":"DAZN 1 (FR)","type":"TV"},
-             "program":{"teams":[{"name":"Lille","isHome":true},{"name":"Brest","isHome":false}]}}]}
+        {"20261015":[
+          {"leagueName":"Premier League","matches":[
+            {"id":5100001,"utcTime":"2026-10-17T11:30:00.000Z",
+             "home":{"id":8668,"name":"Everton"},"away":{"id":8455,"name":"Chelsea"},
+             "channels":[{"name":"myCANAL","imageUrl":""},{"name":"Canal+"},{"name":"Canal+ Foot"}],"isLive":false}]}],
+         "20261016":[
+          {"leagueName":"Ligue 1","matches":[
+            {"id":5100002,"utcTime":"2026-10-18T14:00:00.000Z",
+             "home":{"id":8639,"name":"Lille"},"away":{"id":8521,"name":"Brest"},
+             "channels":[{"name":"Ligue 1+"},{"name":"DAZN 1 (FR)"},{"name":"DAZN.com (FR)"}]}]}]}
     """.trimIndent()
 
     private fun team(name: String, short: String = name) = SportsTeam(name, short, emptyList(), null, null)
@@ -99,11 +97,12 @@ class FotMobMatchingTest {
         assertEquals(2, listings.size)
         val everton = listings.first { "Everton" in it.teams }
         assertEquals(1792236600000L, everton.startMs)
-        // TV channels first; a station with no type is a TV channel, an app is not.
+        // TV channels first; an app or a streaming service is not a channel.
         assertEquals(listOf("Canal+", "Canal+ Foot", "myCANAL"), everton.stations.map { it.name })
         assertEquals(listOf(true, true, false), everton.stations.map { it.isTv })
         val lille = listings.first { "Lille" in it.teams }
-        assertEquals(listOf("DAZN 1", "Ligue 1+"), lille.stations.map { it.name })
+        assertEquals(listOf("DAZN 1", "Ligue 1+", "DAZN.com"), lille.stations.map { it.name })
+        assertEquals(listOf(true, false, false), lille.stations.map { it.isTv })
     }
 
     @Test
@@ -117,6 +116,16 @@ class FotMobMatchingTest {
         // ESPN's "Lille" / "Brest" against FotMob's, five minutes apart.
         val lille = game(Competition.LIGUE_1, team("Lille"), team("Brest"), 1792332000000L + 5 * 60_000L)
         assertNotNull(FotMobTv.listingFor(lille, listings))
+    }
+
+    @Test
+    fun aStationsNameTellsAChannelFromAService() {
+        for (tv in listOf("Canal+", "Canal+ Live 3", "beIN Sports MAX 5", "Sky Sports Main Event", "Sky Sports+ HD", "TNT Sports 1", "M+ LALIGA", "DAZN 1", "LaLigaTV", "BBC One Wales")) {
+            assertFalse(tv, isService(tv))
+        }
+        for (app in listOf("Ligue 1+", "Movistar+", "DAZN", "DAZN UK", "DAZN.com", "myCANAL", "NOW", "Sky Sports+ app", "BBC iPlayer", "Premier Sports Player", "RTVE Play", "Baller League UK YouTube", "Prime Video", "OneFootball PPV")) {
+            assertTrue(app, isService(app))
+        }
     }
 
     @Test

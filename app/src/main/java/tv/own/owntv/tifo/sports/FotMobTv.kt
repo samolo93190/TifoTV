@@ -1,8 +1,11 @@
 package tv.own.owntv.tifo.sports
 
+import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -31,7 +34,11 @@ class FotMobTv(private val http: OkHttpClient) {
         val cached = cache[country]
         if (cached != null && nowMs - cached.fetchedAtMs < TTL_MS) return@withContext cached.listings
         runCatching {
-            val request = Request.Builder().url(URL + country).header("User-Agent", USER_AGENT).build()
+            val url = URL.toHttpUrl().newBuilder()
+                .addQueryParameter("country", country.lowercase(Locale.ROOT))
+                .addQueryParameter("timezone", "UTC")
+                .build()
+            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
             http.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "FotMob $country answered ${response.code}" }
                 parseFotMobListings(response.body.string())
@@ -52,7 +59,7 @@ class FotMobTv(private val http: OkHttpClient) {
     }
 
     companion object {
-        private const val URL = "https://www.fotmob.com/api/data/tvlistings?countryCode="
+        private const val URL = "https://www.fotmob.com/api/data/tvguide"
         private const val TTL_MS = 60 * 60_000L
         private const val USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
@@ -88,42 +95,54 @@ class FotMobTv(private val http: OkHttpClient) {
 }
 
 /**
- * FotMob's answer: an object keyed by match id, each a list of rows, one per station:
- * `{"5071411":[{"startTime":"/Date(1792020600000)/","station":{"name":"Apple TV (FR)","type":"Stream"},
- * "program":{"teams":[{"name":"FC Cincinnati"},{"name":"New England Revolution"}]}}]}`.
- * A station's type is "TV", "Stream" or sometimes empty for a TV channel; apps ("Sky Sports+ app",
- * "NOW", "DAZN") are never channels.
+ * FotMob's answer (`/api/data/tvguide?country=fr&timezone=UTC`): the coming week by day, each day a
+ * list of competitions, each with its games and the stations that show them:
+ * `{"20261129":[{"leagueName":"Ligue 1","matches":[{"id":5803008,"utcTime":"2026-11-29T16:15:00.000Z",
+ * "home":{"name":"Toulouse"},"away":{"name":"Rennes"},"channels":[{"name":"DAZN 1 (FR)"},{"name":"Ligue 1+"}]}]}]}`.
+ * Stations carry no type any more, so their name tells a TV channel from a streaming service or
+ * an app ("Ligue 1+", "DAZN.com", "Sky Sports+ app", "NOW"), which is never a channel.
  */
 internal fun parseFotMobListings(json: String): List<FotMobListing> {
     val root = JSONObject(json)
-    return root.keys().asSequence().mapNotNull { key ->
-        runCatching {
-            val rows = root.getJSONArray(key)
-            val first = rows.getJSONObject(0)
-            val start = Regex("-?\\d+").find(first.optString("startTime"))?.value?.toLong() ?: return@runCatching null
-            val teamsJson = first.optJSONObject("program")?.optJSONArray("teams")
-            val teams = (0 until (teamsJson?.length() ?: 0)).mapNotNull { i ->
-                teamsJson?.optJSONObject(i)?.optString("name")?.takeIf { it.isNotBlank() }
+    val listings = ArrayList<FotMobListing>()
+    for (day in root.keys()) {
+        val leagues = root.optJSONArray(day) ?: continue
+        for (l in 0 until leagues.length()) {
+            val matches = leagues.optJSONObject(l)?.optJSONArray("matches") ?: continue
+            for (m in 0 until matches.length()) {
+                runCatching { parseMatch(matches.getJSONObject(m)) }.getOrNull()?.let(listings::add)
             }
-            val stations = LinkedHashMap<String, FotMobStation>()
-            for (i in 0 until rows.length()) {
-                val station = rows.optJSONObject(i)?.optJSONObject("station") ?: continue
-                val raw = station.optString("name").trim()
-                if (raw.isEmpty()) continue
-                val name = raw.replace(COUNTRY_SUFFIX, "").trim()
-                val type = if (station.isNull("type")) "" else station.optString("type")
-                val tv = type == "TV" || (type != "Stream" && !APP.matches(name))
-                // A station listed twice keeps "TV" if either row says so.
-                val old = stations[name]
-                stations[name] = FotMobStation(name, tv || old?.isTv == true)
-            }
-            // TV channels before streaming services.
-            FotMobListing(start, teams, stations.values.sortedByDescending { it.isTv })
-        }.getOrNull()
-    }.toList()
+        }
+    }
+    return listings
 }
 
-/** "DAZN 1 (FR)" → "DAZN 1". */
-private val COUNTRY_SUFFIX = Regex("""\s*\((FR|US|UK|GB|ES)\)\s*$""", RegexOption.IGNORE_CASE)
+private fun parseMatch(match: JSONObject): FotMobListing? {
+    val start = runCatching { Instant.parse(match.optString("utcTime")).toEpochMilli() }.getOrNull() ?: return null
+    val teams = listOf("home", "away").mapNotNull { side ->
+        match.optJSONObject(side)?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }
+    }
+    val channels = match.optJSONArray("channels")
+    val stations = LinkedHashMap<String, FotMobStation>()
+    for (i in 0 until (channels?.length() ?: 0)) {
+        val raw = channels?.optJSONObject(i)?.optString("name")?.trim().orEmpty()
+        if (raw.isEmpty()) continue
+        val name = raw.replace(COUNTRY_SUFFIX, "").trim()
+        if (name.isEmpty() || name in stations) continue
+        stations[name] = FotMobStation(name, isTv = !isService(name))
+    }
+    // TV channels before streaming services.
+    return FotMobListing(start, teams, stations.values.sortedByDescending { it.isTv })
+}
 
-private val APP = Regex("""(?i).*\bapp\b.*|now|youtube|dazn""")
+/** A streaming service or an app rather than a TV channel: "Ligue 1+", "DAZN.com", "BBC iPlayer". */
+internal fun isService(name: String): Boolean =
+    SERVICE.containsMatchIn(name) || (name.endsWith("+") && !name.equals("Canal+", ignoreCase = true))
+
+/** "DAZN 1 (FR)" → "DAZN 1", "Ligue 1+ (UK/ROI)" → "Ligue 1+". */
+private val COUNTRY_SUFFIX = Regex("""\s*\((FR|US|UK|GB|ES|ROI|UK/ROI)\)\s*$""", RegexOption.IGNORE_CASE)
+
+private val SERVICE = Regex(
+    """(?i)\b(app|player|iplayer|play|online|youtube|ppv|itvx|onefootball|fanatiz|mycanal)\b|\.com\b|""" +
+        """^(now|dazn|dazn uk|apple tv|prime video|hbo max|disney\+)$""",
+)

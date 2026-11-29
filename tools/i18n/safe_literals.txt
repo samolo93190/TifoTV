@@ -1054,22 +1054,25 @@
 1	json	app/src/main/java/tv/own/owntv/tifo/sports/EspnTeams.kt	sports
 1	json	app/src/main/java/tv/own/owntv/tifo/sports/EspnTeams.kt	team
 1	json	app/src/main/java/tv/own/owntv/tifo/sports/EspnTeams.kt	teams
-2	empty	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	\0
-1	regex	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	(?i).*\\bapp\\b.*|now|youtube|dazn
-1	regex	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	-?\\d+
+1	empty	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	\0
+1	regex	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	(?i)\\b(app|player|iplayer|play|online|youtube|ppv|itvx|onefootball|fanatiz|mycanal)\\b|\\.com\\b|
+1	technical	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	+
+1	technical	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	Canal+
 1	log	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	FotMob $country answered ${response.code}
 1	technical	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15
-1	technical	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	Stream
-1	technical	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	TV
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	UTC
 1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	User-Agent
-1	regex	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	\\s*\\((FR|US|UK|GB|ES)\\)\\s*$
-1	url	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	https://www.fotmob.com/api/data/tvlistings?countryCode=
+1	regex	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	\\s*\\((FR|US|UK|GB|ES|ROI|UK/ROI)\\)\\s*$
+1	regex	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	^(now|dazn|dazn uk|apple tv|prime video|hbo max|disney\\+)$
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	away
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	channels
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	country
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	home
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	https://www.fotmob.com/api/data/tvguide
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	matches
 2	json	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	name
-1	json	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	program
-1	json	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	startTime
-1	json	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	station
-1	json	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	teams
-2	json	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	type
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	timezone
+1	protocol	app/src/main/java/tv/own/owntv/tifo/sports/FotMobTv.kt	utcTime
 3	empty	app/src/main/java/tv/own/owntv/tifo/sports/NbaTv.kt	\0
 1	regex	app/src/main/java/tv/own/owntv/tifo/sports/NbaTv.kt	(?i)\\bapp\\b|\\+$|^(DTC|PCK)\\b|^DAZN\\b|\\bplatinum\\b|league pass|\\.com$|vision$
 1	technical	app/src/main/java/tv/own/owntv/tifo/sports/NbaTv.kt	ALT
